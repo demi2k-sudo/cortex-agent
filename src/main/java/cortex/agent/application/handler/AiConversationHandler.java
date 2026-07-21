@@ -1,17 +1,28 @@
 package cortex.agent.application.handler;
 
+import cortex.agent.domain.ConversationContext;
+import cortex.agent.domain.ConversationTurn;
 import cortex.agent.domain.IncomingMessage;
+import cortex.agent.domain.LlmTarget;
 import cortex.agent.domain.OutgoingMessage;
 import cortex.agent.port.ChatPort;
+import cortex.agent.port.LlmPort;
+import cortex.agent.application.memory.ConversationMemory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.time.Instant;
 
 public class AiConversationHandler implements MessageHandler {
     private static final Logger log = LoggerFactory.getLogger(AiConversationHandler.class);
     private final ChatPort chatPort;
+    private final LlmPort llmPort;
+    private final ConversationMemory memory;
 
-    public AiConversationHandler(ChatPort chatPort) {
+    public AiConversationHandler(ChatPort chatPort, LlmPort llmPort, ConversationMemory memory) {
         this.chatPort = chatPort;
+        this.llmPort = llmPort;
+        this.memory = memory;
     }
 
     @Override
@@ -22,18 +33,34 @@ public class AiConversationHandler implements MessageHandler {
 
     @Override
     public void handle(IncomingMessage msg) {
-        // TODO: In Phase 2, this will send the message to the LLM (LangChain4j) 
-        // and handle tool executions. For dev purposes, we just echo it back.
-        log.info("AiConversationHandler received message for chat {}: {}", msg.chatId(), msg.text());
+        log.info("Processing message for chat {}: {}", msg.chatId(), msg.text());
         chatPort.sendTyping(msg.chatId());
         
-        // Simulating processing time
+        // 1. Save user's message to memory
+        memory.addTurn(msg.chatId(), new ConversationTurn("USER", msg.text(), Instant.now()));
+
+        // 2. Build the context for the LLM
+        ConversationContext ctx = new ConversationContext(
+            msg.chatId(),
+            msg.userId(),
+            LlmTarget.GEMINI_FLASH, // We'll implement dynamic model selection later
+            memory.getHistory(msg.chatId()),
+            "You are Cortex, a highly capable AI assistant." // System prompt
+        );
+
+        // 3. Ask the LLM
+        String replyText;
         try {
-            Thread.sleep(500);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
+            replyText = llmPort.converse(ctx);
+        } catch (Exception e) {
+            log.error("LLM failure", e);
+            replyText = "Sorry, my brain (the LLM) is currently unreachable.";
         }
+
+        // 4. Save the agent's reply to memory
+        memory.addTurn(msg.chatId(), new ConversationTurn("AGENT", replyText, Instant.now()));
         
-        chatPort.send(new OutgoingMessage(msg.chatId(), "Echo (Dev Mode): " + msg.text(), msg.messageId()));
+        // 5. Send reply to Telegram
+        chatPort.send(new OutgoingMessage(msg.chatId(), replyText, msg.messageId()));
     }
 }

@@ -4,6 +4,8 @@ import cortex.agent.adapter.telegram.TelegramGateway;
 import cortex.agent.application.EventLoop;
 import cortex.agent.application.MessageRouter;
 import cortex.agent.application.handler.AiConversationHandler;
+import cortex.agent.application.memory.ConversationMemory;
+import cortex.agent.adapter.llm.AiOrchestratorGateway;
 import cortex.agent.config.AgentConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,6 +22,8 @@ public class Main {
             AgentConfig config = AgentConfig.loadFromEnv();
             
             TelegramGateway telegramGateway = new TelegramGateway(config.telegramBotToken());
+            AiOrchestratorGateway llmGateway = new AiOrchestratorGateway(config.geminiApiKey());
+            ConversationMemory memory = new ConversationMemory(config.agentMemoryTurns());
             
             MessageRouter router = new MessageRouter(
                 List.of(msg -> {
@@ -30,7 +34,7 @@ public class Main {
                     return true;
                 }),
                 List.of(), // Specific handlers (like SystemCommandHandler) will go here later
-                new AiConversationHandler(telegramGateway) // AiConversationHandler acts as the fallback
+                new AiConversationHandler(telegramGateway, llmGateway, memory) // AiConversationHandler acts as the fallback
             );
 
             EventLoop loop = new EventLoop(telegramGateway, router, config.agentOffsetFile());
