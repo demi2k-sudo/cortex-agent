@@ -6,6 +6,7 @@ import cortex.agent.application.MessageRouter;
 import cortex.agent.application.handler.AiConversationHandler;
 import cortex.agent.application.memory.ConversationMemory;
 import cortex.agent.adapter.llm.AiOrchestratorGateway;
+import cortex.agent.adapter.llm.NvidiaGateway;
 import cortex.agent.config.AgentConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,7 +23,17 @@ public class Main {
             AgentConfig config = AgentConfig.loadFromEnv();
             
             TelegramGateway telegramGateway = new TelegramGateway(config.telegramBotToken());
-            AiOrchestratorGateway llmGateway = new AiOrchestratorGateway(config.geminiApiKey(), config.mcpUrl());
+
+            // Primary LLM: NVIDIA GPT-OSS-20B (higher rate limits)
+            NvidiaGateway nvidiaGateway = new NvidiaGateway(
+                config.nvidiaApiKey(), "openai/gpt-oss-20b", config.mcpUrl()
+            );
+            
+            // Fallback LLM: Gemini Flash (kept for future routing)
+            AiOrchestratorGateway geminiGateway = new AiOrchestratorGateway(
+                config.geminiApiKey(), config.mcpUrl()
+            );
+            
             ConversationMemory memory = new ConversationMemory(config.agentMemoryTurns());
             
             MessageRouter router = new MessageRouter(
@@ -34,7 +45,7 @@ public class Main {
                     return true;
                 }),
                 List.of(), // Specific handlers (like SystemCommandHandler) will go here later
-                new AiConversationHandler(telegramGateway, llmGateway, memory) // AiConversationHandler acts as the fallback
+                new AiConversationHandler(telegramGateway, nvidiaGateway, memory) // Using NVIDIA as primary LLM
             );
 
             EventLoop loop = new EventLoop(telegramGateway, router, config.agentOffsetFile());

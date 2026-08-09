@@ -1,5 +1,6 @@
 package cortex.agent.application.handler;
 
+import cortex.agent.config.AgentConfig;
 import cortex.agent.domain.ConversationContext;
 import cortex.agent.domain.ConversationTurn;
 import cortex.agent.domain.IncomingMessage;
@@ -43,9 +44,9 @@ public class AiConversationHandler implements MessageHandler {
         ConversationContext ctx = new ConversationContext(
             msg.chatId(),
             msg.userId(),
-            LlmTarget.GEMINI_FLASH, // We'll implement dynamic model selection later
+            LlmTarget.NVIDIA_GPT_OSS, // Primary LLM — NVIDIA GPT-OSS-120B
             memory.getHistory(msg.chatId()),
-            "You are Cortex, a highly capable AI assistant." // System prompt
+            "You are Cortex, a highly capable AI assistant. You are currently serving a telegram user with the ID : " + AgentConfig.loadFromEnv().telegramAllowedUserId() // System prompt
         );
 
         // 3. Ask the LLM
