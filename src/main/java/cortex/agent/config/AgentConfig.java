@@ -9,7 +9,6 @@ public record AgentConfig(
     String geminiApiKey,
     Optional<String> grokApiKey,
     String mcpUrl,
-    String mcpSharedToken,
     String agentOffsetFile,
     int agentMemoryTurns,
     int agentMaxConcurrent
@@ -21,7 +20,6 @@ public record AgentConfig(
             requireEnv("GEMINI_API_KEY"),
             Optional.ofNullable(System.getenv("GROK_API_KEY")),
             getEnvOrDefault("MCP_URL", "http://127.0.0.1:8080/mcp"),
-            requireEnv("MCP_SHARED_TOKEN"),
             getEnvOrDefault("AGENT_OFFSET_FILE", "/var/lib/cortex/offset"),
             Integer.parseInt(getEnvOrDefault("AGENT_MEMORY_TURNS", "10")),
             Integer.parseInt(getEnvOrDefault("AGENT_MAX_CONCURRENT", "3"))

@@ -22,7 +22,7 @@ public class Main {
             AgentConfig config = AgentConfig.loadFromEnv();
             
             TelegramGateway telegramGateway = new TelegramGateway(config.telegramBotToken());
-            AiOrchestratorGateway llmGateway = new AiOrchestratorGateway(config.geminiApiKey());
+            AiOrchestratorGateway llmGateway = new AiOrchestratorGateway(config.geminiApiKey(), config.mcpUrl());
             ConversationMemory memory = new ConversationMemory(config.agentMemoryTurns());
             
             MessageRouter router = new MessageRouter(

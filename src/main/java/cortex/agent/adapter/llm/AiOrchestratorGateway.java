@@ -7,36 +7,78 @@ import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
 import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.model.chat.ChatLanguageModel;
-import dev.langchain4j.model.chat.response.ChatResponse;
+import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
+import dev.langchain4j.mcp.client.DefaultMcpClient;
+import dev.langchain4j.mcp.client.McpClient;
+import dev.langchain4j.mcp.client.transport.http.StreamableHttpMcpTransport;
+import dev.langchain4j.mcp.McpToolProvider;
+import dev.langchain4j.service.AiServices;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public class AiOrchestratorGateway implements LlmPort {
-    private final ChatLanguageModel geminiFlash;
+    private static final Logger log = LoggerFactory.getLogger(AiOrchestratorGateway.class);
+    
+    private final ChatModel geminiFlash;
+    private final Agent agent;
 
-    public AiOrchestratorGateway(String geminiApiKey) {
-        // Initialize the LangChain4j Gemini model
-        // We use Flash by default as it is fast and cheap for agentic workflows
+    interface Agent {
+        String converse(List<ChatMessage> messages);
+    }
+
+    public AiOrchestratorGateway(String geminiApiKey, String mcpUrl) {
         this.geminiFlash = GoogleAiGeminiChatModel.builder()
                 .apiKey(geminiApiKey)
                 .modelName("gemini-flash-latest")
                 .temperature(0.7)
+                .returnThinking(true)
+                .sendThinking(true)
                 .build();
+
+        McpToolProvider toolProvider = null;
+        try {
+            StreamableHttpMcpTransport transport = new StreamableHttpMcpTransport.Builder()
+                    .url(mcpUrl)
+                    .logRequests(true)
+                    .logResponses(true)
+                    .build();
+
+
+            McpClient mcpClient = new DefaultMcpClient.Builder()
+                    .transport(transport)
+                    .build();
+
+            toolProvider = McpToolProvider.builder()
+                    .mcpClients(List.of(mcpClient))
+                    .build();
+                    
+            log.info("MCP Client successfully connected to {}", mcpUrl);
+        } catch (Exception e) {
+            log.error("Failed to initialize MCP Client. Tools will not be available.", e);
+        }
+
+        var builder = AiServices.builder(Agent.class)
+                .chatModel(this.geminiFlash);
+                
+        if (toolProvider != null) {
+            builder.toolProvider(toolProvider);
+        }
+
+        this.agent = builder.build();
     }
 
     @Override
     public String converse(ConversationContext ctx) {
         List<ChatMessage> messages = new ArrayList<>();
         
-        // 1. Add System Prompt
         if (ctx.systemPrompt() != null && !ctx.systemPrompt().isBlank()) {
             messages.add(SystemMessage.from(ctx.systemPrompt()));
         }
 
-        // 2. Add Conversation History
         for (ConversationTurn turn : ctx.history()) {
             if ("USER".equalsIgnoreCase(turn.role())) {
                 messages.add(UserMessage.from(turn.content()));
@@ -45,10 +87,6 @@ public class AiOrchestratorGateway implements LlmPort {
             }
         }
 
-        // 3. Call the Model
-        // (Note: In the next step, we will add MCP Tool execution logic here!)
-        ChatResponse response = geminiFlash.chat(messages);
-        
-        return response.aiMessage().text();
+        return agent.converse(messages);
     }
 }
