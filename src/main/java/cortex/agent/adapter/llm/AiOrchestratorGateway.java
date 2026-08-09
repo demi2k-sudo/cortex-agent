@@ -62,7 +62,13 @@ public class AiOrchestratorGateway implements LlmPort {
         }
 
         var builder = AiServices.builder(Agent.class)
-                .chatModel(this.geminiFlash);
+                .chatModel(this.geminiFlash)
+                .hallucinatedToolNameStrategy(req -> 
+                        dev.langchain4j.data.message.ToolExecutionResultMessage.from(
+                                req,
+                                "Error: Tool '" + req.name() + "' does not exist. Please use only available tools."
+                        )
+                );
                 
         if (toolProvider != null) {
             builder.toolProvider(toolProvider);

@@ -12,7 +12,10 @@ public record AgentConfig(
     String mcpUrl,
     String agentOffsetFile,
     int agentMemoryTurns,
-    int agentMaxConcurrent
+    int agentMaxConcurrent,
+    String schedulerTimezone,
+    int dailyTaskHour,
+    boolean schedulerEnabled
 ) {
     public static AgentConfig loadFromEnv() {
         return new AgentConfig(
@@ -24,7 +27,10 @@ public record AgentConfig(
             getEnvOrDefault("MCP_URL", "http://127.0.0.1:8080/mcp"),
             getEnvOrDefault("AGENT_OFFSET_FILE", "/var/lib/cortex/offset"),
             Integer.parseInt(getEnvOrDefault("AGENT_MEMORY_TURNS", "10")),
-            Integer.parseInt(getEnvOrDefault("AGENT_MAX_CONCURRENT", "3"))
+            Integer.parseInt(getEnvOrDefault("AGENT_MAX_CONCURRENT", "3")),
+            getEnvOrDefault("SCHEDULER_TIMEZONE", "Asia/Kolkata"),
+            Integer.parseInt(getEnvOrDefault("DAILY_TASK_HOUR", "8")),
+            Boolean.parseBoolean(getEnvOrDefault("SCHEDULER_ENABLED", "true"))
         );
     }
 

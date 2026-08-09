@@ -7,10 +7,14 @@ import cortex.agent.application.handler.AiConversationHandler;
 import cortex.agent.application.memory.ConversationMemory;
 import cortex.agent.adapter.llm.AiOrchestratorGateway;
 import cortex.agent.adapter.llm.NvidiaGateway;
+import cortex.agent.application.scheduler.DailyTaskCreator;
+import cortex.agent.application.scheduler.ReminderService;
+import cortex.agent.application.scheduler.SchedulerEngine;
 import cortex.agent.config.AgentConfig;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.ZoneId;
 import java.util.List;
 
 public class Main {
@@ -50,10 +54,33 @@ public class Main {
 
             EventLoop loop = new EventLoop(telegramGateway, router, config.agentOffsetFile());
             
+            // Scheduler Subsystem
+            SchedulerEngine scheduler = null;
+            if (config.schedulerEnabled()) {
+                ZoneId timezone = ZoneId.of(config.schedulerTimezone());
+                
+                DailyTaskCreator taskCreator = new DailyTaskCreator(
+                    nvidiaGateway, telegramGateway, config.telegramAllowedUserId(), timezone);
+                
+                ReminderService reminderService = new ReminderService(
+                    nvidiaGateway, telegramGateway, config.telegramAllowedUserId(), timezone);
+                    
+                scheduler = new SchedulerEngine(taskCreator, reminderService, timezone, config.dailyTaskHour());
+            }
+
+            final SchedulerEngine finalScheduler = scheduler;
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
                 log.info("Shutting down Agent...");
                 loop.stop();
+                if (finalScheduler != null) {
+                    finalScheduler.stop();
+                }
             }));
+
+            if (scheduler != null) {
+                Thread schedulerThread = new Thread(scheduler, "scheduler-engine");
+                schedulerThread.start();
+            }
 
             Thread loopThread = new Thread(loop, "event-loop");
             loopThread.start();
